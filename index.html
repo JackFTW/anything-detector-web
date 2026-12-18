@@ -459,18 +459,21 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   // switch on silent (Safari 17+), like the app's .playback session.
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   var testAn = null, ctx = null, out = null, outGain = null, loopSrc = null, playToken = 0, buffers = {}, pending = {};
-  // Alarm sounds are recorded near full volume (air raid peaks at 99%), which
-  // distorts on phone speakers. Play them at 60% (air raid then peaks at 59%).
+  // Alarm sound volume (Jack, 18 Dec 2026: "make the sound louder... the voice
+  // sounds fine"). Every alarm sound is scaled so its loudest point is 90% of
+  // full volume (was: everything at 60%, so Classic Submarine peaked at 30%).
+  var LOUD = 0.9;
   function makeOut() {
     out = ctx.destination;
-    try { var g = ctx.createGain(); g.gain.value = 0.6; g.connect(ctx.destination); out = g; outGain = g;
+    try { var g = ctx.createGain(); g.gain.value = 1; g.connect(ctx.destination); out = g; outGain = g;
       if (TEST) { testAn = ctx.createAnalyser(); testAn.fftSize = 2048; g.connect(testAn); } }
     catch (e) { out = ctx.destination; }
   }
   // Note (18 Dec 2026): iPhone Safari's voice "will mix and duck other audio"
   // (Apple, AVSpeechSynthesis.h), so the alarm dips while the voice talks.
-  // Raising the alarm volume during the voice (commit 079c095) made the
-  // Classic Submarine beep vanish on Jack's iPhone, so it was taken out.
+  // A raise of the alarm volume during the voice (commit 079c095) was taken
+  // out while chasing a silent beep; the real cause was Safari's sound being
+  // stuck on Jack's iPhone (restarting Safari fixed it).
   // If iPhone pauses the sound engine during an alarm (a call, Siri, another
   // app's sound), start it again; checked once a second, only while ringing.
   var engineTimer = 0;
@@ -494,7 +497,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   // 400 Hz square wave, amplitude 0.3, on for 0.4 s then off for 0.4 s.
   // Web version: the same beep with its sharp edges rounded off (only the
   // first 5 odd harmonics, up to 3.6 kHz) and 5 ms fades so it doesn't click
-  // or buzz on phone speakers. Peak 0.5 x the 0.6 output volume = the app's 0.3.
+  // or buzz on phone speakers. Peak = LOUD (90%), 3x the app's 0.3.
   function subBuffer() {
     var sr = ctx.sampleRate, n = Math.round(sr * 0.8), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
     var on = Math.round(sr * 0.4), fade = Math.round(sr * 0.005), peak = 0, i, k;
@@ -503,7 +506,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       for (k = 1; k <= 9; k += 2) v += Math.sin(2 * Math.PI * 400 * k * t) / k;
       d[i] = v; if (Math.abs(v) > peak) peak = Math.abs(v);
     }
-    for (i = 0; i < on; i++) d[i] = d[i] / peak * 0.5 * Math.min(1, i / fade, (on - 1 - i) / fade);
+    for (i = 0; i < on; i++) d[i] = d[i] / peak * LOUD * Math.min(1, i / fade, (on - 1 - i) / fade);
     b._loop = [0, b.duration];
     return b;
   }
@@ -515,6 +518,13 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     if (z - a < b.sampleRate * 0.25) return [0, b.duration];
     return [a / b.sampleRate, (z + 1) / b.sampleRate];
   }
+  function scaleTo(b, target) { // make the loudest sample = target
+    var m = 0, c, d, i;
+    for (c = 0; c < b.numberOfChannels; c++) { d = b.getChannelData(c); for (i = 0; i < d.length; i++) { var v = d[i] < 0 ? -d[i] : d[i]; if (v > m) m = v; } }
+    if (!m) return;
+    var f = target / m;
+    for (c = 0; c < b.numberOfChannels; c++) { d = b.getChannelData(c); for (i = 0; i < d.length; i++) d[i] *= f; }
+  }
   function getBuffer(pack) {
     if (buffers[pack.id]) return Promise.resolve(buffers[pack.id]);
     if (!pack.file) { buffers[pack.id] = subBuffer(); return Promise.resolve(buffers[pack.id]); }
@@ -522,7 +532,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     pending[pack.id] = fetch('sounds/' + pack.file + '.mp3')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
       .then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); })
-      .then(function (b) { b._loop = audibleRange(b); buffers[pack.id] = b; delete pending[pack.id]; return b; })
+      .then(function (b) { b._loop = audibleRange(b); scaleTo(b, LOUD); buffers[pack.id] = b; delete pending[pack.id]; return b; })
       .catch(function (e) { delete pending[pack.id]; throw e; });
     return pending[pack.id];
   }
