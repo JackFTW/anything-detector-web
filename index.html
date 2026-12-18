@@ -495,18 +495,26 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
 
   // Classic Submarine is synthesized in the app (SoundManager.swift):
   // 400 Hz square wave, amplitude 0.3, on for 0.4 s then off for 0.4 s.
-  // Web version: the same beep with its sharp edges rounded off (only the
-  // first 5 odd harmonics, up to 3.6 kHz) and 5 ms fades so it doesn't click
-  // or buzz on phone speakers. Peak = LOUD (90%), 3x the app's 0.3.
+  // Web version: the same 400 Hz beep pattern, made as loud as a phone
+  // speaker allows (Jack, 18 Dec 2026: "make the submarine tone louder").
+  // Phone speakers barely play 400 Hz itself, so it is kept at 1/3 and the
+  // square wave's overtones (1.2-5.2 kHz, where phone speakers are loudest)
+  // carry the sound. Their timing (phases) is staggered so the wave's peaks
+  // don't pile up, which lets the whole tone sit higher under the 95% ceiling:
+  // about 5.5 dB more sound in the 0.8-5 kHz range than the 18 Dec 2e518bf beep.
+  // 5 ms fades keep it from clicking.
+  var SUB_PEAK = 0.95, SUB_PARTS = [ // [overtone number, strength, phase]
+    [1, 1 / 3, 1.87], [3, 1 / 3, 1.351], [5, 1 / 5, 4.936], [7, 1 / 7, 3.786],
+    [9, 1 / 9, 0.018], [11, 1 / 11, 1.871], [13, 1 / 13, 4.629]];
   function subBuffer() {
     var sr = ctx.sampleRate, n = Math.round(sr * 0.8), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
     var on = Math.round(sr * 0.4), fade = Math.round(sr * 0.005), peak = 0, i, k;
     for (i = 0; i < on; i++) {
       var t = i / sr, v = 0;
-      for (k = 1; k <= 9; k += 2) v += Math.sin(2 * Math.PI * 400 * k * t) / k;
+      for (k = 0; k < SUB_PARTS.length; k++) v += SUB_PARTS[k][1] * Math.sin(2 * Math.PI * 400 * SUB_PARTS[k][0] * t + SUB_PARTS[k][2]);
       d[i] = v; if (Math.abs(v) > peak) peak = Math.abs(v);
     }
-    for (i = 0; i < on; i++) d[i] = d[i] / peak * LOUD * Math.min(1, i / fade, (on - 1 - i) / fade);
+    for (i = 0; i < on; i++) d[i] = d[i] / peak * SUB_PEAK * Math.min(1, i / fade, (on - 1 - i) / fade);
     b._loop = [0, b.duration];
     return b;
   }
