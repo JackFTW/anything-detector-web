@@ -288,7 +288,7 @@ body.on .knob { transform: translateY(-20px); }
 <div id="alarm" class="alarm" hidden>
   <div class="alarm-flash"></div>
   <div id="alarmWords" class="alarm-words"></div>
-  <div class="alarm-caption">For entertainment only — not a real detection.</div>
+  <div class="alarm-caption"></div>
 </div>
 
 <!-- Settings sheet -->
@@ -457,13 +457,26 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   // resumed inside the first touch. 'playback' lets it play with the ring
   // switch on silent (Safari 17+), like the app's .playback session.
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-  var ctx = null, out = null, loopSrc = null, playToken = 0, buffers = {}, pending = {};
+  var ctx = null, out = null, outGain = null, curPeak = 1, loopSrc = null, playToken = 0, buffers = {}, pending = {};
   // Alarm sounds are recorded near full volume (air raid peaks at 99%), which
   // distorts on phone speakers. Play them at 60% (air raid then peaks at 59%).
   function makeOut() {
     out = ctx.destination;
-    try { var g = ctx.createGain(); g.gain.value = 0.6; g.connect(ctx.destination); out = g; }
+    try { var g = ctx.createGain(); g.gain.value = 0.6; g.connect(ctx.destination); out = g; outGain = g; }
     catch (e) { out = ctx.destination; }
+  }
+  // iPhone/iPad Safari speaks on its own sound channel that "will mix and duck
+  // other audio" (Apple, AVSpeechSynthesis.h), so the alarm dips while the
+  // voice talks. A web page can't turn that off, so raise the alarm by up to
+  // 3.3x (about +10 dB) while the voice runs, never past 98% of full volume.
+  var DUCKS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPhone, iPad
+  var boosted = false;
+  function duckBoost(on) {
+    boosted = on;
+    if (!DUCKS || !outGain || !ctx) return;
+    var target = on ? Math.max(0.6, Math.min(0.6 * 3.3, 0.98 / (curPeak || 1))) : 0.6;
+    try { outGain.gain.cancelScheduledValues(ctx.currentTime); outGain.gain.setTargetAtTime(target, ctx.currentTime, 0.04); }
+    catch (e) { outGain.gain.value = target; }
   }
   function unlockAudio() {
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -492,7 +505,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       d[i] = v; if (Math.abs(v) > peak) peak = Math.abs(v);
     }
     for (i = 0; i < on; i++) d[i] = d[i] / peak * 0.5 * Math.min(1, i / fade, (on - 1 - i) / fade);
-    b._loop = [0, b.duration];
+    b._loop = [0, b.duration]; b._peak = 0.5;
     return b;
   }
   // The bundled clips have short silent edges; loop only the audible part.
@@ -503,6 +516,11 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     if (z - a < b.sampleRate * 0.25) return [0, b.duration];
     return [a / b.sampleRate, (z + 1) / b.sampleRate];
   }
+  function peakOf(b) {
+    var m = 0;
+    for (var c = 0; c < b.numberOfChannels; c++) { var d = b.getChannelData(c); for (var i = 0; i < d.length; i++) { var v = d[i] < 0 ? -d[i] : d[i]; if (v > m) m = v; } }
+    return m || 1;
+  }
   function getBuffer(pack) {
     if (buffers[pack.id]) return Promise.resolve(buffers[pack.id]);
     if (!pack.file) { buffers[pack.id] = subBuffer(); return Promise.resolve(buffers[pack.id]); }
@@ -510,7 +528,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     pending[pack.id] = fetch('sounds/' + pack.file + '.mp3')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
       .then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); })
-      .then(function (b) { b._loop = audibleRange(b); buffers[pack.id] = b; delete pending[pack.id]; return b; })
+      .then(function (b) { b._loop = audibleRange(b); b._peak = peakOf(b); buffers[pack.id] = b; delete pending[pack.id]; return b; })
       .catch(function (e) { delete pending[pack.id]; throw e; });
     return pending[pack.id];
   }
@@ -524,6 +542,8 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       if (token !== playToken) return;
       var s = ctx.createBufferSource();
       s.buffer = b; s.loop = true; s.loopStart = b._loop[0]; s.loopEnd = b._loop[1];
+      curPeak = b._peak || 1;
+      if (boosted) duckBoost(true); // a new sound may have a different peak
       s.connect(out || ctx.destination);
       s.start(0, b._loop[0]);
       loopSrc = s;
@@ -564,7 +584,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = 1; u.pitch = 1; u.volume = 1;
     u.onstart = function () {
       started = true;
-      if (currentUtt === u) clearTimeout(speakTimer);
+      if (currentUtt === u) { clearTimeout(speakTimer); if (speakLoop) duckBoost(true); }
       if (speechT0) { speechDelays.push(Date.now() - speechT0); speechT0 = 0; showTestTimer(); }
     };
     var again = function () { if (speakLoop && currentUtt === u) { clearTimeout(speakTimer); speakTimer = setTimeout(speakNext, 500); } };
@@ -588,7 +608,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       speakTimer = setTimeout(speakNext, 150); // iPhone can drop a phrase queued right after cancel()
     } else speakNext();
   }
-  function stopSpeech() { speakLoop = false; clearTimeout(speakTimer); currentUtt = null; if (synth) synth.cancel(); }
+  function stopSpeech() { speakLoop = false; clearTimeout(speakTimer); currentUtt = null; if (synth) synth.cancel(); duckBoost(false); }
 
   // ---------- Vibration (Android; iPhone Safari has none) ----------
   var buzzTimer = 0;
@@ -1060,11 +1080,12 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     window.__adTest = {
       // Feeds a fake tilt reading (degrees; 90 = upright, 0 = flat,
       // negative = top dipped below flat) through the real motion handler.
+      boost: function (on) { DUCKS = true; duckBoost(on); },
       tilt: function (deg) { handleReading(deg); return { tilted: state.tilted, alarm: state.alarm }; },
       state: function () {
         return { power: state.power, monitoring: state.monitoring, tilted: state.tilted, alarm: state.alarm, settings: state.settings,
                  name: state.name, phrase: state.phrase, theme: state.theme, pack: state.pack, audio: ctx ? ctx.state : 'none',
-                 soundPlaying: !!loopSrc, speechLoop: speakLoop, previewing: previewing, speechDelays: speechDelays.slice() };
+                 soundPlaying: !!loopSrc, speechLoop: speakLoop, previewing: previewing, speechDelays: speechDelays.slice(), gain: outGain ? +outGain.gain.value.toFixed(3) : null, ducks: DUCKS, t: ctx ? +ctx.currentTime.toFixed(2) : null };
       }
     };
   }
