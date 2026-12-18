@@ -454,44 +454,58 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   if (!Array.isArray(state.configs)) state.configs = [];
 
   // ================= AUDIO =================
-  // iPhone blocks sound until a tap, so the audio engine is created and
-  // resumed inside the first touch. 'playback' lets it play with the ring
-  // switch on silent (Safari 17+), like the app's .playback session.
+  // Sounds play through a plain audio player (an <audio> element), not
+  // Safari's sound engine (Web Audio). Jack, 18 Dec 2026: after locking and
+  // unlocking his iPhone, even after a refresh, the beep stayed silent while
+  // the voice still spoke; only restarting Safari brought it back. That is a
+  // known Safari bug: after a lock the sound engine can stay stuck (it says
+  // "running" but makes no sound) while a plain audio player keeps working
+  // (WebKit bugs 231105, 276016). Each sound is turned into one ~15 s WAV
+  // file (the sound repeated back to back), played on a loop.
+  // 'playback' lets it play with the ring switch on silent (Safari 17+).
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-  var testAn = null, ctx = null, out = null, outGain = null, loopSrc = null, playToken = 0, buffers = {}, pending = {};
+  var RATE = 44100, CLIP_SECONDS = 15, playToken = 0, clips = {}, pending = {}, playingId = null;
   // Alarm sound volume (Jack, 18 Dec 2026: "make the sound louder... the voice
   // sounds fine"). Every alarm sound is scaled so its loudest point is 90% of
   // full volume (was: everything at 60%, so Classic Submarine peaked at 30%).
   var LOUD = 0.9;
-  function makeOut() {
-    out = ctx.destination;
-    try { var g = ctx.createGain(); g.gain.value = 1; g.connect(ctx.destination); out = g; outGain = g;
-      if (TEST) { testAn = ctx.createAnalyser(); testAn.fftSize = 2048; g.connect(testAn); } }
-    catch (e) { out = ctx.destination; }
-  }
+  var player = new Audio();
+  player.loop = true; player.preload = 'auto'; player.setAttribute('playsinline', '');
   // Note (18 Dec 2026): iPhone Safari's voice "will mix and duck other audio"
   // (Apple, AVSpeechSynthesis.h), so the alarm dips while the voice talks.
-  // A raise of the alarm volume during the voice (commit 079c095) was taken
-  // out while chasing a silent beep; the real cause was Safari's sound being
-  // stuck on Jack's iPhone (restarting Safari fixed it).
-  // If iPhone pauses the sound engine during an alarm (a call, Siri, another
+  function wavUrl(d, rate) { // 16-bit mono WAV file, kept in memory
+    var n = d.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), i;
+    function str(o, s) { for (var k = 0; k < s.length; k++) v.setUint8(o + k, s.charCodeAt(k)); }
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (i = 0; i < n; i++) { var s = d[i] < -1 ? -1 : d[i] > 1 ? 1 : d[i]; v.setInt16(44 + i * 2, Math.round(s < 0 ? s * 0x8000 : s * 0x7fff), true); }
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+  // iPhone only lets a player start by itself later (from the tilt) after a
+  // tap has started it once, so the first tap plays a short silence on it.
+  var primed = false, SILENT = null;
+  function unlockAudio() {
+    if (primed || !player.paused) return;
+    primed = true;
+    if (!SILENT) SILENT = wavUrl(new Float32Array(RATE / 10), RATE);
+    player.src = SILENT;
+    var p; try { p = player.play(); } catch (e) {}
+    if (p && p.then) p.then(function () { if (player.src === SILENT) player.pause(); },
+      function (e) { if (e && e.name === 'NotAllowedError') primed = false; });
+  }
+  ['touchend', 'click', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+  });
+  // If iPhone pauses the player during an alarm (a call, Siri, another
   // app's sound), start it again; checked once a second, only while ringing.
   var engineTimer = 0;
   function keepEngine() {
-    if (ctx && state.alarm && ctx.state !== 'running' && ctx.state !== 'closed') { try { ctx.resume(); } catch (e) {} }
+    if (state.alarm && playingId !== null && player.paused) {
+      var p; try { p = player.play(); } catch (e) {} if (p && p.catch) p.catch(function () {});
+    }
   }
-  function unlockAudio() {
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    if (!ctx) { try { ctx = new AC(); } catch (e) { return; } makeOut(); }
-    if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} }
-    try { // one silent sample: the classic iOS unlock
-      var s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
-    } catch (e) {}
-  }
-  ['touchend', 'pointerdown', 'click', 'keydown'].forEach(function (ev) {
-    document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
-  });
 
   // Classic Submarine is synthesized in the app (SoundManager.swift):
   // 400 Hz square wave, amplitude 0.3, on for 0.4 s then off for 0.4 s.
@@ -506,8 +520,8 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   var SUB_PEAK = 0.95, SUB_PARTS = [ // [overtone number, strength, phase]
     [1, 1 / 3, 1.87], [3, 1 / 3, 1.351], [5, 1 / 5, 4.936], [7, 1 / 7, 3.786],
     [9, 1 / 9, 0.018], [11, 1 / 11, 1.871], [13, 1 / 13, 4.629]];
-  function subBuffer() {
-    var sr = ctx.sampleRate, n = Math.round(sr * 0.8), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+  function subLoop() {
+    var sr = RATE, d = new Float32Array(Math.round(sr * 0.8));
     var on = Math.round(sr * 0.4), fade = Math.round(sr * 0.005), peak = 0, i, k;
     for (i = 0; i < on; i++) {
       var t = i / sr, v = 0;
@@ -515,53 +529,69 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       d[i] = v; if (Math.abs(v) > peak) peak = Math.abs(v);
     }
     for (i = 0; i < on; i++) d[i] = d[i] / peak * SUB_PEAK * Math.min(1, i / fade, (on - 1 - i) / fade);
-    b._loop = [0, b.duration];
-    return b;
+    return d;
+  }
+  // The bundled clips are decoded off-screen (no speaker involved), mixed to
+  // one channel, trimmed to the audible part and scaled to LOUD.
+  var decoder = null;
+  function decode(ab) {
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!decoder) decoder = new OAC(1, 1, RATE);
+    return new Promise(function (res, rej) { var p = decoder.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
+  }
+  function mono(b) {
+    var n = b.length, c = b.numberOfChannels, d = new Float32Array(n), k, i, s;
+    for (k = 0; k < c; k++) { s = b.getChannelData(k); for (i = 0; i < n; i++) d[i] += s[i] / c; }
+    return d;
   }
   // The bundled clips have short silent edges; loop only the audible part.
-  function audibleRange(b) {
-    var d = b.getChannelData(0), n = d.length, th = 0.003, a = 0, z = n - 1;
+  function audible(d) {
+    var n = d.length, th = 0.003, a = 0, z = n - 1;
     while (a < n && Math.abs(d[a]) < th) a++;
     while (z > a && Math.abs(d[z]) < th) z--;
-    if (z - a < b.sampleRate * 0.25) return [0, b.duration];
-    return [a / b.sampleRate, (z + 1) / b.sampleRate];
+    if (z - a < RATE * 0.25) return d;
+    return d.subarray(a, z + 1);
   }
-  function scaleTo(b, target) { // make the loudest sample = target
-    var m = 0, c, d, i;
-    for (c = 0; c < b.numberOfChannels; c++) { d = b.getChannelData(c); for (i = 0; i < d.length; i++) { var v = d[i] < 0 ? -d[i] : d[i]; if (v > m) m = v; } }
-    if (!m) return;
-    var f = target / m;
-    for (c = 0; c < b.numberOfChannels; c++) { d = b.getChannelData(c); for (i = 0; i < d.length; i++) d[i] *= f; }
+  function scaleTo(d, target) { // make the loudest sample = target
+    var m = 0, i;
+    for (i = 0; i < d.length; i++) { var v = d[i] < 0 ? -d[i] : d[i]; if (v > m) m = v; }
+    if (m) for (i = 0; i < d.length; i++) d[i] *= target / m;
+    return d;
   }
-  function getBuffer(pack) {
-    if (buffers[pack.id]) return Promise.resolve(buffers[pack.id]);
-    if (!pack.file) { buffers[pack.id] = subBuffer(); return Promise.resolve(buffers[pack.id]); }
+  function makeClip(one) { // the sound repeated back to back for ~15 s
+    var reps = Math.max(1, Math.round(CLIP_SECONDS * RATE / one.length)), d = new Float32Array(one.length * reps), r;
+    for (r = 0; r < reps; r++) d.set(one, r * one.length);
+    return { url: wavUrl(d, RATE), one: one };
+  }
+  function getClip(pack) {
+    if (clips[pack.id]) return Promise.resolve(clips[pack.id]);
     if (pending[pack.id]) return pending[pack.id];
-    pending[pack.id] = fetch('sounds/' + pack.file + '.mp3')
+    var mp3 = pack.file ? 'sounds/' + pack.file + '.mp3' : null;
+    var made = !mp3 ? Promise.resolve(subLoop()) : fetch(mp3)
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-      .then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); })
-      .then(function (b) { b._loop = audibleRange(b); scaleTo(b, LOUD); buffers[pack.id] = b; delete pending[pack.id]; return b; })
-      .catch(function (e) { delete pending[pack.id]; throw e; });
+      .then(decode).then(function (b) { return scaleTo(audible(mono(b)), LOUD); });
+    pending[pack.id] = made.then(function (one) { return makeClip(one); },
+      function () { if (!mp3) throw new Error('no sound'); return { url: mp3, one: null }; }) // fallback: the file as-is
+      .then(function (c) { clips[pack.id] = c; delete pending[pack.id]; return c; },
+        function (e) { delete pending[pack.id]; throw e; });
     return pending[pack.id];
   }
-  function preload(packId) { if (ctx) getBuffer(findPack(packId)).catch(function () {}); }
+  function preload(packId) { getClip(findPack(packId)).catch(function () {}); }
   function playLoop(packId) {
     stopLoop();
-    if (!ctx) return;
-    if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} }
     var token = ++playToken;
-    getBuffer(findPack(packId)).then(function (b) {
+    getClip(findPack(packId)).then(function (c) {
       if (token !== playToken) return;
-      var s = ctx.createBufferSource();
-      s.buffer = b; s.loop = true; s.loopStart = b._loop[0]; s.loopEnd = b._loop[1];
-      s.connect(out || ctx.destination);
-      s.start(0, b._loop[0]);
-      loopSrc = s;
+      playingId = packId;
+      if (player.src !== c.url) player.src = c.url;
+      try { player.currentTime = 0; } catch (e) {}
+      var p; try { p = player.play(); } catch (e) {}
+      if (p && p.catch) p.catch(function () {});
     }).catch(function () {});
   }
   function stopLoop() {
-    playToken++;
-    if (loopSrc) { try { loopSrc.stop(); } catch (e) {} try { loopSrc.disconnect(); } catch (e) {} loopSrc = null; }
+    playToken++; playingId = null;
+    try { player.pause(); } catch (e) {}
   }
 
   // ---------- Speech (AVSpeechSynthesizer loop with 0.5 s gap) ----------
@@ -639,6 +669,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
 
   function handleReading(betaDeg) {
     if (!state.monitoring || betaDeg === null || betaDeg === undefined || isNaN(betaDeg)) return;
+    if (document.hidden) return; // no alarm while the page is hidden or the phone locked
     gotReading = true;
     var pitch = Math.asin(Math.sin(betaDeg * Math.PI / 180));
     // Hysteresis: stricter to switch ON than to switch OFF (MotionManager.swift:27-32)
@@ -1092,19 +1123,23 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     var d = document.getElementById('testRead');
     if (!d) { d = document.createElement('div'); d.id = 'testRead'; d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#000;color:#0ff;font:15px monospace;padding:8px;white-space:pre'; document.body.appendChild(d); }
     var lvl = 0;
-    if (testAn) { var a = new Float32Array(testAn.fftSize); testAn.getFloatTimeDomainData(a); for (var i = 0; i < a.length; i++) { var v = a[i] < 0 ? -a[i] : a[i]; if (v > lvl) lvl = v; } }
+    // Level = the loudest sample where the player is now (from the sound it was given),
+    // counted only while its position is moving, so a stalled player reads 0%.
+    var c = playingId !== null && clips[playingId], pt = player.currentTime, moved = pt !== window.__lastPt; window.__lastPt = pt;
+    if (c && c.one && !player.paused && moved) { var one = c.one, i0 = Math.floor(pt * RATE) % one.length, w = Math.round(RATE * 0.05);
+      for (var i = 0; i < w; i++) { var v = one[(i0 + i) % one.length]; v = v < 0 ? -v : v; if (v > lvl) lvl = v; } }
     var hist = window.__lvlHist || (window.__lvlHist = []); hist.push(lvl); if (hist.length > 5) hist.shift();
     var raw = hist[hist.length - 1];
     lvl = Math.max.apply(null, hist); // loudest in the last ~1.2 s (the beep is on/off every 0.4 s)
-    // Timeline, one entry per second while the alarm is on: second, loudest level %, voice (v), gain
+    // Timeline, one entry per second while the alarm is on: second, loudest level %, voice (v), player position (s)
     var tl = window.__tl || (window.__tl = { t0: Date.now(), rows: [] });
     if (state.alarm) {
       var sec = Math.floor((Date.now() - tl.t0) / 1000), last = tl.rows[tl.rows.length - 1];
       if (!last || last.s !== sec) { last = { s: sec, l: 0, v: false, g: 0 }; tl.rows.push(last); if (tl.rows.length > 24) tl.rows.shift(); }
-      last.l = Math.max(last.l, raw); last.v = last.v || (synth && synth.speaking); last.g = outGain ? outGain.gain.value : 0;
+      last.l = Math.max(last.l, raw); last.v = last.v || (synth && synth.speaking); last.g = pt;
     }
-    d.textContent = 'engine:' + (ctx ? ctx.state : 'none') + ' vol:' + (outGain ? outGain.gain.value.toFixed(2) : '-') +
-      ' level:' + Math.round(lvl * 100) + '%\nalarm:' + state.alarm + ' loop:' + !!loopSrc + ' voice:' + (synth ? synth.speaking : '-') +
+    d.textContent = 'player:' + (player.paused ? 'paused' : 'playing') + ' at:' + pt.toFixed(1) + ' vol:' + player.volume.toFixed(2) +
+      ' level:' + Math.round(lvl * 100) + '%\nalarm:' + state.alarm + ' loop:' + (playingId !== null) + ' voice:' + (synth ? synth.speaking : '-') +
       tl.rows.map(function (r, i) { return (i % 4 ? '  ' : '\n') + r.s + 's ' + Math.round(r.l * 100) + '%' + (r.v ? 'v' : '-') + r.g.toFixed(1); }).join('');
   }, 250);
   function autoTilt() {
@@ -1117,12 +1152,12 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     window.__adTest = {
       // Feeds a fake tilt reading (degrees; 90 = upright, 0 = flat,
       // negative = top dipped below flat) through the real motion handler.
-      suspend: function () { return ctx && ctx.suspend(); },
+      pause: function () { player.pause(); }, // like iPhone pausing the player (a call, Siri)
       tilt: function (deg) { handleReading(deg); return { tilted: state.tilted, alarm: state.alarm }; },
       state: function () {
         return { power: state.power, monitoring: state.monitoring, tilted: state.tilted, alarm: state.alarm, settings: state.settings,
-                 name: state.name, phrase: state.phrase, theme: state.theme, pack: state.pack, audio: ctx ? ctx.state : 'none',
-                 soundPlaying: !!loopSrc, speechLoop: speakLoop, previewing: previewing, speechDelays: speechDelays.slice(), gain: outGain ? +outGain.gain.value.toFixed(3) : null, t: ctx ? +ctx.currentTime.toFixed(2) : null };
+                 name: state.name, phrase: state.phrase, theme: state.theme, pack: state.pack, audio: player.paused ? 'paused' : 'playing',
+                 soundPlaying: playingId !== null && !player.paused, speechLoop: speakLoop, previewing: previewing, speechDelays: speechDelays.slice(), gain: player.volume, t: +player.currentTime.toFixed(2), src: player.src.slice(0, 30) };
       }
     };
   }
