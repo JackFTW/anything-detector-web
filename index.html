@@ -458,26 +458,24 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   // resumed inside the first touch. 'playback' lets it play with the ring
   // switch on silent (Safari 17+), like the app's .playback session.
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-  var ctx = null, out = null, outGain = null, curPeak = 1, loopSrc = null, playToken = 0, buffers = {}, pending = {};
+  var testAn = null, ctx = null, out = null, outGain = null, loopSrc = null, playToken = 0, buffers = {}, pending = {};
   // Alarm sounds are recorded near full volume (air raid peaks at 99%), which
   // distorts on phone speakers. Play them at 60% (air raid then peaks at 59%).
   function makeOut() {
     out = ctx.destination;
-    try { var g = ctx.createGain(); g.gain.value = 0.6; g.connect(ctx.destination); out = g; outGain = g; }
+    try { var g = ctx.createGain(); g.gain.value = 0.6; g.connect(ctx.destination); out = g; outGain = g;
+      if (TEST) { testAn = ctx.createAnalyser(); testAn.fftSize = 2048; g.connect(testAn); } }
     catch (e) { out = ctx.destination; }
   }
-  // iPhone/iPad Safari speaks on its own sound channel that "will mix and duck
-  // other audio" (Apple, AVSpeechSynthesis.h), so the alarm dips while the
-  // voice talks. A web page can't turn that off, so raise the alarm by up to
-  // 3.3x (about +10 dB) while the voice runs, never past 98% of full volume.
-  var DUCKS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPhone, iPad
-  var boosted = false;
-  function duckBoost(on) {
-    boosted = on;
-    if (!DUCKS || !outGain || !ctx) return;
-    var target = on ? Math.max(0.6, Math.min(0.6 * 3.3, 0.98 / (curPeak || 1))) : 0.6;
-    try { outGain.gain.cancelScheduledValues(ctx.currentTime); outGain.gain.setTargetAtTime(target, ctx.currentTime, 0.04); }
-    catch (e) { outGain.gain.value = target; }
+  // Note (18 Dec 2026): iPhone Safari's voice "will mix and duck other audio"
+  // (Apple, AVSpeechSynthesis.h), so the alarm dips while the voice talks.
+  // Raising the alarm volume during the voice (commit 079c095) made the
+  // Classic Submarine beep vanish on Jack's iPhone, so it was taken out.
+  // If iPhone pauses the sound engine during an alarm (a call, Siri, another
+  // app's sound), start it again; checked once a second, only while ringing.
+  var engineTimer = 0;
+  function keepEngine() {
+    if (ctx && state.alarm && ctx.state !== 'running' && ctx.state !== 'closed') { try { ctx.resume(); } catch (e) {} }
   }
   function unlockAudio() {
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -506,7 +504,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       d[i] = v; if (Math.abs(v) > peak) peak = Math.abs(v);
     }
     for (i = 0; i < on; i++) d[i] = d[i] / peak * 0.5 * Math.min(1, i / fade, (on - 1 - i) / fade);
-    b._loop = [0, b.duration]; b._peak = 0.5;
+    b._loop = [0, b.duration];
     return b;
   }
   // The bundled clips have short silent edges; loop only the audible part.
@@ -517,11 +515,6 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     if (z - a < b.sampleRate * 0.25) return [0, b.duration];
     return [a / b.sampleRate, (z + 1) / b.sampleRate];
   }
-  function peakOf(b) {
-    var m = 0;
-    for (var c = 0; c < b.numberOfChannels; c++) { var d = b.getChannelData(c); for (var i = 0; i < d.length; i++) { var v = d[i] < 0 ? -d[i] : d[i]; if (v > m) m = v; } }
-    return m || 1;
-  }
   function getBuffer(pack) {
     if (buffers[pack.id]) return Promise.resolve(buffers[pack.id]);
     if (!pack.file) { buffers[pack.id] = subBuffer(); return Promise.resolve(buffers[pack.id]); }
@@ -529,7 +522,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     pending[pack.id] = fetch('sounds/' + pack.file + '.mp3')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
       .then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); })
-      .then(function (b) { b._loop = audibleRange(b); b._peak = peakOf(b); buffers[pack.id] = b; delete pending[pack.id]; return b; })
+      .then(function (b) { b._loop = audibleRange(b); buffers[pack.id] = b; delete pending[pack.id]; return b; })
       .catch(function (e) { delete pending[pack.id]; throw e; });
     return pending[pack.id];
   }
@@ -543,8 +536,6 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       if (token !== playToken) return;
       var s = ctx.createBufferSource();
       s.buffer = b; s.loop = true; s.loopStart = b._loop[0]; s.loopEnd = b._loop[1];
-      curPeak = b._peak || 1;
-      if (boosted) duckBoost(true); // a new sound may have a different peak
       s.connect(out || ctx.destination);
       s.start(0, b._loop[0]);
       loopSrc = s;
@@ -585,7 +576,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = 1; u.pitch = 1; u.volume = 1;
     u.onstart = function () {
       started = true;
-      if (currentUtt === u) { clearTimeout(speakTimer); if (speakLoop) duckBoost(true); }
+      if (currentUtt === u) clearTimeout(speakTimer);
       if (speechT0) { speechDelays.push(Date.now() - speechT0); speechT0 = 0; showTestTimer(); }
     };
     var again = function () { if (speakLoop && currentUtt === u) { clearTimeout(speakTimer); speakTimer = setTimeout(speakNext, 500); } };
@@ -609,7 +600,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       speakTimer = setTimeout(speakNext, 150); // iPhone can drop a phrase queued right after cancel()
     } else speakNext();
   }
-  function stopSpeech() { speakLoop = false; clearTimeout(speakTimer); currentUtt = null; if (synth) synth.cancel(); duckBoost(false); }
+  function stopSpeech() { speakLoop = false; clearTimeout(speakTimer); currentUtt = null; if (synth) synth.cancel(); }
 
   // ---------- Vibration (Android; iPhone Safari has none) ----------
   var buzzTimer = 0;
@@ -677,10 +668,12 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       playLoop(state.pack);
       startSpeech();
       startBuzz();
+      clearInterval(engineTimer); engineTimer = setInterval(keepEngine, 1000);
     }, 0);
   }
   function stopAlarm() {
     state.alarm = false;
+    clearInterval(engineTimer);
     $('alarm').hidden = true;
     stopLoop(); stopSpeech(); stopBuzz();
     updateReadme();
@@ -1077,6 +1070,25 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   // ================= TEST HOOK (?test=1 only) =================
   // ?test=1&autotilt=1: after SYSTEM POWER is tapped, fake two alarms
   // (tilt at 3 s and 11 s, level again at 8 s and 16 s).
+  if (TEST && /[?&]readout=1(&|$)/.test(location.search)) setInterval(function () {
+    var d = document.getElementById('testRead');
+    if (!d) { d = document.createElement('div'); d.id = 'testRead'; d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#000;color:#0ff;font:15px monospace;padding:8px;white-space:pre'; document.body.appendChild(d); }
+    var lvl = 0;
+    if (testAn) { var a = new Float32Array(testAn.fftSize); testAn.getFloatTimeDomainData(a); for (var i = 0; i < a.length; i++) { var v = a[i] < 0 ? -a[i] : a[i]; if (v > lvl) lvl = v; } }
+    var hist = window.__lvlHist || (window.__lvlHist = []); hist.push(lvl); if (hist.length > 5) hist.shift();
+    var raw = hist[hist.length - 1];
+    lvl = Math.max.apply(null, hist); // loudest in the last ~1.2 s (the beep is on/off every 0.4 s)
+    // Timeline, one entry per second while the alarm is on: second, loudest level %, voice (v), gain
+    var tl = window.__tl || (window.__tl = { t0: Date.now(), rows: [] });
+    if (state.alarm) {
+      var sec = Math.floor((Date.now() - tl.t0) / 1000), last = tl.rows[tl.rows.length - 1];
+      if (!last || last.s !== sec) { last = { s: sec, l: 0, v: false, g: 0 }; tl.rows.push(last); if (tl.rows.length > 24) tl.rows.shift(); }
+      last.l = Math.max(last.l, raw); last.v = last.v || (synth && synth.speaking); last.g = outGain ? outGain.gain.value : 0;
+    }
+    d.textContent = 'engine:' + (ctx ? ctx.state : 'none') + ' vol:' + (outGain ? outGain.gain.value.toFixed(2) : '-') +
+      ' level:' + Math.round(lvl * 100) + '%\nalarm:' + state.alarm + ' loop:' + !!loopSrc + ' voice:' + (synth ? synth.speaking : '-') +
+      tl.rows.map(function (r, i) { return (i % 4 ? '  ' : '\n') + r.s + 's ' + Math.round(r.l * 100) + '%' + (r.v ? 'v' : '-') + r.g.toFixed(1); }).join('');
+  }, 250);
   function autoTilt() {
     if (!TEST) return;
     [[3000, -3], [8000, 2], [11000, -3], [16000, 2]].forEach(function (s) {
@@ -1087,12 +1099,12 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     window.__adTest = {
       // Feeds a fake tilt reading (degrees; 90 = upright, 0 = flat,
       // negative = top dipped below flat) through the real motion handler.
-      boost: function (on) { DUCKS = true; duckBoost(on); },
+      suspend: function () { return ctx && ctx.suspend(); },
       tilt: function (deg) { handleReading(deg); return { tilted: state.tilted, alarm: state.alarm }; },
       state: function () {
         return { power: state.power, monitoring: state.monitoring, tilted: state.tilted, alarm: state.alarm, settings: state.settings,
                  name: state.name, phrase: state.phrase, theme: state.theme, pack: state.pack, audio: ctx ? ctx.state : 'none',
-                 soundPlaying: !!loopSrc, speechLoop: speakLoop, previewing: previewing, speechDelays: speechDelays.slice(), gain: outGain ? +outGain.gain.value.toFixed(3) : null, ducks: DUCKS, t: ctx ? +ctx.currentTime.toFixed(2) : null };
+                 soundPlaying: !!loopSrc, speechLoop: speakLoop, previewing: previewing, speechDelays: speechDelays.slice(), gain: outGain ? +outGain.gain.value.toFixed(3) : null, t: ctx ? +ctx.currentTime.toFixed(2) : null };
       }
     };
   }
