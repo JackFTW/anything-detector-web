@@ -581,7 +581,7 @@
     b.classList.remove('regular');
     var cs = getComputedStyle(m);
     var avail = m.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-    var fixed = $('title').offsetHeight + document.querySelector('.fun').offsetHeight +
+    var fixed = $('title').offsetHeight +
       document.querySelector('.power').offsetHeight + document.querySelector('.panel').offsetHeight + 20;
     if (avail >= fixed + 300 + 52 + 30 * 6) b.classList.add('regular');
   }
