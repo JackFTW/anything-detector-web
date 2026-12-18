@@ -54,8 +54,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .main {
   position: fixed; inset: 0; margin: 0 auto; max-width: 480px;
   display: flex; flex-direction: column; align-items: center;
-  padding: calc(var(--st) + 8px) var(--sr) var(--sb) var(--sl);
-  gap: 12px;
+  justify-content: space-between; /* title, radar, power switch and box spaced evenly */
+  padding: calc(var(--st) + 6px) var(--sr) var(--sb) var(--sl);
+  gap: 8px;
 }
 /* ContentView.regularLayout: used only when the whole column fits. */
 body.regular .main { padding-top: calc(var(--st) + 60px); gap: 30px; }
@@ -66,8 +67,8 @@ body.regular .main { padding-top: calc(var(--st) + 60px); gap: 30px; }
 body.on .title { color: rgb(var(--p)); text-shadow: 0 0 5px rgb(var(--p)); }
 .fun { flex: none; margin: 0; font-size: 13px; font-weight: 500; color: var(--orange); text-align: center; }
 
-.radar-wrap { flex: 12 1 0; min-height: 90px; width: 100%; container-type: size; display: flex; align-items: flex-start; justify-content: center; }
-.radar { position: relative; width: 300px; height: 300px; width: min(480px, calc(100cqw - 8px), 100cqh); height: min(480px, calc(100cqw - 8px), 100cqh); border-radius: 50%; opacity: .3; transition: opacity .2s, box-shadow .2s; }
+.radar-wrap { flex: 0 1 auto; height: min(432px, calc(0.9 * (min(100vw, 480px) - 8px))); min-height: 90px; width: 100%; container-type: size; display: flex; align-items: center; justify-content: center; }
+.radar { position: relative; width: 300px; height: 300px; width: min(calc(100cqw - 8px), 100cqh); height: min(calc(100cqw - 8px), 100cqh); border-radius: 50%; opacity: .3; transition: opacity .2s, box-shadow .2s; }
 body.on .radar { opacity: 1; box-shadow: 0 0 22px 4px rgba(var(--p), .6); }
 .radar svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .dish { fill: var(--dish); stroke: rgba(var(--p), .8); stroke-width: 4; }
@@ -81,18 +82,18 @@ body.on .sweep { display: block; }
 body.on .blips { display: inline; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.spacer { flex: 1 1 0; min-height: 0; }
-.power { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; }
-.power-label { font: 700 14px var(--mono); color: var(--gray); }
-.switch { position: relative; width: 60px; height: 100px; border-radius: 10px; background: #000; box-shadow: 0 1px 1px rgba(255,255,255,.1); touch-action: none; }
+.spacer { display: none; }
+.power { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.power-label { font: 700 12px var(--mono); color: var(--gray); }
+.switch { position: relative; width: 50px; height: 80px; border-radius: 10px; background: #000; box-shadow: 0 1px 1px rgba(255,255,255,.1); touch-action: none; }
 .knob {
-  position: absolute; left: 10px; top: 25px; width: 40px; height: 50px; border-radius: 8px;
+  position: absolute; left: 8px; top: 20px; width: 34px; height: 40px; border-radius: 7px;
   background: linear-gradient(to bottom, var(--gray), #fff); box-shadow: 0 5px 5px #000;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-  transform: translateY(20px); transition: transform .22s cubic-bezier(.3, 1.45, .55, 1);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  transform: translateY(16px); transition: transform .22s cubic-bezier(.3, 1.45, .55, 1);
 }
-.knob i { display: block; width: 20px; height: 2px; background: #000; }
-body.on .knob { transform: translateY(-20px); }
+.knob i { display: block; width: 16px; height: 2px; background: #000; }
+body.on .knob { transform: translateY(-16px); }
 .switch:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }
 .notice {
   position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: min(320px, 86vw); z-index: 5;
@@ -101,10 +102,10 @@ body.on .knob { transform: translateY(-20px); }
 }
 
 .panel {
-  flex: none; position: relative; width: calc(100% - 32px); margin: 0 16px 12px; gap: 14px;
+  flex: none; position: relative; width: calc(100% - 32px); margin: 0 16px 10px; gap: 10px;
   border-radius: 15px; border: 2px solid #000; background: linear-gradient(to bottom, #4d4d4d, #333);
   box-shadow: 0 0 10px rgba(0,0,0,.5);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 0 20px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 0 14px;
 }
 .knobs { display: flex; align-items: flex-start; gap: 32px; }
 .uknob { display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -121,7 +122,7 @@ body.on .knob { transform: translateY(-20px); }
 .settings-btn:disabled { background: linear-gradient(to bottom, rgba(142,142,147,.4), rgba(142,142,147,.3)); cursor: default; }
 
 /* ---------- READ ME card ---------- */
-.readme { position: fixed; left: 0; right: 0; top: calc(var(--st) + 80px); bottom: calc(var(--sb) + 175px); z-index: 10; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 30px; pointer-events: none; }
+.readme { position: fixed; left: 0; right: 0; top: calc(var(--st) + 80px); bottom: calc(var(--sb) + 150px); z-index: 10; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 30px; pointer-events: none; }
 .readme.scroll { justify-content: flex-start; overflow-y: auto; pointer-events: auto; }
 .card {
   pointer-events: auto; width: 100%; max-width: 420px; background: #1f1f1f; border: 2px solid rgba(255,214,10,.8); border-radius: 14px;
@@ -445,7 +446,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     power: false, alarm: false, settings: false, tilted: false, monitoring: false,
     name: load('radarDisplayName', DEF_NAME),
     phrase: load('tiltAlarmPhrase', DEF_PHRASE),
-    seenReadme: load('hasSeenOnboardingToast', false),
+    seenReadme: load('hasSeenOnboardingToast', false) || (TEST && /[?&]noreadme=1(&|$)/.test(location.search)),
     theme: load('selectedRadarTheme', 'classicGreen'),
     pack: load('selectedSoundPack', 'classicSub'),
     configs: load('savedConfigurations', [])
@@ -835,7 +836,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     placeReadme();
   }
   // Same fallbacks as ContentView.onboardingToast: the first one that fits.
-  var READ_ME_FITS = [[175, ''], [100, ''], [100, 'compact'], [100, 'compact tight'], [16, 'compact tight']];
+  var READ_ME_FITS = [[150, ''], [100, ''], [100, 'compact'], [100, 'compact tight'], [16, 'compact tight']];
   function placeReadme() {
     var box = $('readme'); if (box.hidden || !readmeCard) return;
     box.classList.remove('scroll');
@@ -1039,10 +1040,14 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     b.classList.remove('regular');
     var cs = getComputedStyle(m);
     var avail = m.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-    var fixed = $('title').offsetHeight +
-      document.querySelector('.power').offsetHeight + document.querySelector('.panel').offsetHeight + 20;
-    var radarWant = Math.min(480, m.clientWidth - 8); // the bigger radar gets the space first
-    if (avail >= fixed + radarWant + 52 + 30 * 6) b.classList.add('regular');
+    // Radar = 84.5% of the biggest circle that fits: the size Jack picked on
+    // iPhone 16 (325 pt), 18 Dec 2026. The
+    // title, radar, power switch and box are then spaced evenly (space-between).
+    var panel = document.querySelector('.panel');
+    var room = avail - $('title').offsetHeight - document.querySelector('.power').offsetHeight -
+      panel.offsetHeight - parseFloat(getComputedStyle(panel).marginBottom) - 3 * 8;
+    var full = Math.max(100, Math.min(480, m.clientWidth - 8, room));
+    document.querySelector('.radar-wrap').style.height = Math.floor(0.845 * full) + 'px';
   }
 
   var resizeQueued = false;
@@ -1057,6 +1062,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
 
   // ================= START =================
   try { applyTheme(); applyName(); checkUpright(); chooseLayout(); } catch (e) { console.error(e); }
+  if (TEST && /[?&]look=on(&|$)/.test(location.search)) document.body.classList.add('on'); // test-only: lit radar for screenshots
   var splashStart = Date.now();
   function hideSplash() {
     var s = $('splash'); if (!s || s.classList.contains('fade')) return;
