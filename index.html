@@ -480,12 +480,18 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
 
   // Classic Submarine is synthesized in the app (SoundManager.swift):
   // 400 Hz square wave, amplitude 0.3, on for 0.4 s then off for 0.4 s.
+  // Web version: the same beep with its sharp edges rounded off (only the
+  // first 5 odd harmonics, up to 3.6 kHz) and 5 ms fades so it doesn't click
+  // or buzz on phone speakers. Peak 0.5 x the 0.6 output volume = the app's 0.3.
   function subBuffer() {
     var sr = ctx.sampleRate, n = Math.round(sr * 0.8), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
-    for (var i = 0; i < n; i++) {
-      var t = i / sr;
-      d[i] = t < 0.4 ? (Math.sin(2 * Math.PI * 400 * t) > 0 ? 0.3 : -0.3) : 0;
+    var on = Math.round(sr * 0.4), fade = Math.round(sr * 0.005), peak = 0, i, k;
+    for (i = 0; i < on; i++) {
+      var t = i / sr, v = 0;
+      for (k = 1; k <= 9; k += 2) v += Math.sin(2 * Math.PI * 400 * k * t) / k;
+      d[i] = v; if (Math.abs(v) > peak) peak = Math.abs(v);
     }
+    for (i = 0; i < on; i++) d[i] = d[i] / peak * 0.5 * Math.min(1, i / fade, (on - 1 - i) / fade);
     b._loop = [0, b.duration];
     return b;
   }
@@ -539,19 +545,49 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   function unlockSpeech() { // iPhone needs one utterance started from a tap
     if (!synth || unlockSpeech.done) return;
     unlockSpeech.done = true;
-    try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch (e) {}
+    if (!voice) pickVoice();
+    // Use the alarm's own voice so iPhone loads it now, not when the alarm goes off.
+    try { var u = new SpeechSynthesisUtterance(' '); u.lang = 'en-US'; if (voice) u.voice = voice; u.volume = 0; synth.speak(u); } catch (e) {}
+  }
+  var speechT0 = 0, speechDelays = [];
+  function showTestTimer() { // ?test=1 only: how long the voice took to start after each alarm
+    if (!TEST) return;
+    var d = document.getElementById('testTimer');
+    if (!d) { d = document.createElement('div'); d.id = 'testTimer'; d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#000;color:#ff0;font:16px monospace;padding:10px;text-align:center'; document.body.appendChild(d); }
+    d.textContent = 'Voice start delay: ' + speechDelays.map(function (x) { return (x / 1000).toFixed(2) + ' s'; }).join(', ');
   }
   function speakNext() {
     if (!speakLoop || !synth) return;
     var text = state.phrase.trim();
     if (!text) return;
-    var u = new SpeechSynthesisUtterance(text);
+    var u = new SpeechSynthesisUtterance(text), started = false;
     u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = 1; u.pitch = 1; u.volume = 1;
-    u.onend = function () { if (speakLoop && currentUtt === u) speakTimer = setTimeout(speakNext, 500); };
+    u.onstart = function () {
+      started = true;
+      if (currentUtt === u) clearTimeout(speakTimer);
+      if (speechT0) { speechDelays.push(Date.now() - speechT0); speechT0 = 0; showTestTimer(); }
+    };
+    var again = function () { if (speakLoop && currentUtt === u) { clearTimeout(speakTimer); speakTimer = setTimeout(speakNext, 500); } };
+    u.onend = again;
+    u.onerror = again; // iPhone sometimes drops a phrase: keep the loop going
     currentUtt = u; // keep a reference: Safari can drop onend for collected utterances
+    if (synth.paused) { try { synth.resume(); } catch (e) {} }
     synth.speak(u);
+    // If iPhone hasn't started the phrase within 1.5 s it has stalled: clear it and try again.
+    clearTimeout(speakTimer);
+    speakTimer = setTimeout(function () {
+      if (speakLoop && currentUtt === u && !started) { currentUtt = null; synth.cancel(); speakTimer = setTimeout(speakNext, 150); }
+    }, 1500);
   }
-  function startSpeech() { if (!synth) return; speakLoop = true; synth.cancel(); speakNext(); }
+  function startSpeech() {
+    if (!synth) return;
+    speakLoop = true; speechT0 = Date.now();
+    clearTimeout(speakTimer);
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      speakTimer = setTimeout(speakNext, 150); // iPhone can drop a phrase queued right after cancel()
+    } else speakNext();
+  }
   function stopSpeech() { speakLoop = false; clearTimeout(speakTimer); currentUtt = null; if (synth) synth.cancel(); }
 
   // ---------- Vibration (Android; iPhone Safari has none) ----------
@@ -700,6 +736,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     if (DOE && typeof DOE.requestPermission === 'function') reqs.push(DOE.requestPermission());
     if (DME && typeof DME.requestPermission === 'function') reqs.push(DME.requestPermission());
     setPower(true);
+    if (TEST && /[?&]autotilt=1(&|$)/.test(location.search)) autoTilt();
     if (!reqs.length) {
       if (!DOE) showNotice('This browser has no tilt sensor support, so the alarm can\u2019t go off.');
       startMonitoring();
@@ -1011,6 +1048,14 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   updateReadme();
 
   // ================= TEST HOOK (?test=1 only) =================
+  // ?test=1&autotilt=1: after SYSTEM POWER is tapped, fake two alarms
+  // (tilt at 3 s and 11 s, level again at 8 s and 16 s).
+  function autoTilt() {
+    if (!TEST) return;
+    [[3000, -3], [8000, 2], [11000, -3], [16000, 2]].forEach(function (s) {
+      setTimeout(function () { if (!state.monitoring) startMonitoring(); handleReading(s[1]); }, s[0]);
+    });
+  }
   if (TEST) {
     window.__adTest = {
       // Feeds a fake tilt reading (degrees; 90 = upright, 0 = flat,
@@ -1019,7 +1064,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       state: function () {
         return { power: state.power, monitoring: state.monitoring, tilted: state.tilted, alarm: state.alarm, settings: state.settings,
                  name: state.name, phrase: state.phrase, theme: state.theme, pack: state.pack, audio: ctx ? ctx.state : 'none',
-                 soundPlaying: !!loopSrc, speechLoop: speakLoop, previewing: previewing };
+                 soundPlaying: !!loopSrc, speechLoop: speakLoop, previewing: previewing, speechDelays: speechDelays.slice() };
       }
     };
   }
