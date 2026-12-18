@@ -66,8 +66,8 @@ body.regular .main { padding-top: calc(var(--st) + 60px); gap: 30px; }
 body.on .title { color: rgb(var(--p)); text-shadow: 0 0 5px rgb(var(--p)); }
 .fun { flex: none; margin: 0; font-size: 13px; font-weight: 500; color: var(--orange); text-align: center; }
 
-.radar-wrap { flex: 0 1 300px; min-height: 90px; width: 100%; max-height: 300px; container-type: size; display: flex; align-items: center; justify-content: center; }
-.radar { position: relative; width: 300px; height: 300px; width: min(300px, 100cqw, 100cqh); height: min(300px, 100cqw, 100cqh); border-radius: 50%; opacity: .3; transition: opacity .2s, box-shadow .2s; }
+.radar-wrap { flex: 12 1 0; min-height: 90px; width: 100%; container-type: size; display: flex; align-items: flex-start; justify-content: center; }
+.radar { position: relative; width: 300px; height: 300px; width: min(480px, calc(100cqw - 8px), 100cqh); height: min(480px, calc(100cqw - 8px), 100cqh); border-radius: 50%; opacity: .3; transition: opacity .2s, box-shadow .2s; }
 body.on .radar { opacity: 1; box-shadow: 0 0 22px 4px rgba(var(--p), .6); }
 .radar svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .dish { fill: var(--dish); stroke: rgba(var(--p), .8); stroke-width: 4; }
@@ -101,27 +101,27 @@ body.on .knob { transform: translateY(-20px); }
 }
 
 .panel {
-  flex: none; position: relative; width: calc(100% - 40px); height: 180px; margin: 0 20px 20px;
+  flex: none; position: relative; width: calc(100% - 32px); margin: 0 16px 12px; gap: 14px;
   border-radius: 15px; border: 2px solid #000; background: linear-gradient(to bottom, #4d4d4d, #333);
   box-shadow: 0 0 10px rgba(0,0,0,.5);
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 20px 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 0 20px;
 }
-.knobs { display: flex; align-items: flex-start; gap: 40px; }
-.uknob { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.uknob-dial { position: relative; width: 50px; height: 50px; border-radius: 50%; background: #262626; box-shadow: 1px 1px 2px #000; }
-.uknob-dial::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: linear-gradient(to bottom right, #ccc, #666); }
-.uknob-dial span { position: absolute; left: 23px; top: 5px; width: 4px; height: 20px; background: #000; transform-origin: 2px 20px; }
-.uknob-label { font: 700 10px var(--mono); color: #fff; }
-.sysbtn { position: relative; margin-top: 15px; width: 40px; height: 40px; border-radius: 50%; background: var(--red); border: 2px solid #000; box-shadow: 1px 1px 2px #000; }
-.sysbtn span { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); font-size: 10px; color: #fff; }
+.knobs { display: flex; align-items: flex-start; gap: 32px; }
+.uknob { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.uknob-dial { position: relative; width: 36px; height: 36px; border-radius: 50%; background: #262626; box-shadow: 1px 1px 2px #000; }
+.uknob-dial::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: linear-gradient(to bottom right, #ccc, #666); }
+.uknob-dial span { position: absolute; left: 16px; top: 4px; width: 4px; height: 14px; background: #000; transform-origin: 2px 14px; }
+.uknob-label { font: 700 9px var(--mono); color: #fff; }
+.sysbtn { position: relative; margin-top: 8px; width: 28px; height: 28px; border-radius: 50%; background: var(--red); border: 2px solid #000; box-shadow: 1px 1px 2px #000; }
+.sysbtn span { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); font-size: 9px; color: #fff; }
 .settings-btn {
-  font: 900 16px var(--mono); color: #000; padding: 12px 40px; border-radius: 8px; border: 2px solid #000;
+  font: 900 14px var(--mono); color: #000; padding: 7px 30px; border-radius: 8px; border: 2px solid #000;
   background: linear-gradient(to bottom, var(--yellow), var(--orange)); box-shadow: 0 3px 3px #000;
 }
 .settings-btn:disabled { background: linear-gradient(to bottom, rgba(142,142,147,.4), rgba(142,142,147,.3)); cursor: default; }
 
 /* ---------- READ ME card ---------- */
-.readme { position: fixed; left: 0; right: 0; top: calc(var(--st) + 80px); bottom: calc(var(--sb) + 220px); z-index: 10; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 30px; pointer-events: none; }
+.readme { position: fixed; left: 0; right: 0; top: calc(var(--st) + 80px); bottom: calc(var(--sb) + 175px); z-index: 10; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 30px; pointer-events: none; }
 .readme.scroll { justify-content: flex-start; overflow-y: auto; pointer-events: auto; }
 .card {
   pointer-events: auto; width: 100%; max-width: 420px; background: #1f1f1f; border: 2px solid rgba(255,214,10,.8); border-radius: 14px;
@@ -835,7 +835,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     placeReadme();
   }
   // Same fallbacks as ContentView.onboardingToast: the first one that fits.
-  var READ_ME_FITS = [[220, ''], [100, ''], [100, 'compact'], [100, 'compact tight'], [16, 'compact tight']];
+  var READ_ME_FITS = [[175, ''], [100, ''], [100, 'compact'], [100, 'compact tight'], [16, 'compact tight']];
   function placeReadme() {
     var box = $('readme'); if (box.hidden || !readmeCard) return;
     box.classList.remove('scroll');
@@ -1041,7 +1041,8 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     var avail = m.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     var fixed = $('title').offsetHeight +
       document.querySelector('.power').offsetHeight + document.querySelector('.panel').offsetHeight + 20;
-    if (avail >= fixed + 300 + 52 + 30 * 6) b.classList.add('regular');
+    var radarWant = Math.min(480, m.clientWidth - 8); // the bigger radar gets the space first
+    if (avail >= fixed + radarWant + 52 + 30 * 6) b.classList.add('regular');
   }
 
   var resizeQueued = false;
