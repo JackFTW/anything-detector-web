@@ -1,0 +1,15 @@
+{
+  "name": "Anything Detector! Joke Radar",
+  "short_name": "Joke Radar",
+  "description": "A novelty joke radar. Just for fun! Not a real detector.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1a261a",
+  "theme_color": "#1a261a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

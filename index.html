@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1a261a">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Joke Radar">
+<title>Anything Detector! Joke Radar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Splash -->
+<div id="splash" class="splash">
+  <div class="splash-rings">
+    <i style="width:120px;height:120px;opacity:.6"></i>
+    <i style="width:180px;height:180px;opacity:.45"></i>
+    <i style="width:240px;height:240px;opacity:.3"></i>
+    <b></b>
+  </div>
+  <div class="splash-text">
+    <div class="splash-title">ANYTHING DETECTOR</div>
+    <div class="splash-sub">LOADING...</div>
+  </div>
+</div>
+
+<!-- Main screen -->
+<main id="main" class="main" aria-label="Anything Detector">
+  <h1 id="title" class="title">Anything Detector</h1>
+  <p class="fun">Just for fun! Not a real detector.</p>
+
+  <div class="radar-wrap">
+    <div id="radar" class="radar" aria-hidden="true">
+      <svg class="radar-base" viewBox="0 0 300 300">
+        <circle class="dish" cx="150" cy="150" r="148"/>
+        <g class="grid">
+          <line x1="150" y1="0" x2="150" y2="300"/>
+          <line x1="0" y1="150" x2="300" y2="150"/>
+          <circle cx="150" cy="150" r="75"/>
+          <circle cx="150" cy="150" r="112.5"/>
+        </g>
+      </svg>
+      <div class="sweep"><span class="sweep-line"></span></div>
+      <svg class="radar-top" viewBox="0 0 300 300">
+        <g class="blips"><circle cx="100" cy="150" r="4"/><circle cx="220" cy="80" r="3"/></g>
+        <defs><linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+        <circle cx="150" cy="150" r="150" fill="url(#gloss)"/>
+        <text x="150" y="150" transform="rotate(-30 150 150)" text-anchor="middle" dominant-baseline="central" class="notreal">NOT REAL</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+  <div class="power">
+    <div class="power-label">SYSTEM POWER</div>
+    <button id="powerSwitch" class="switch" role="switch" aria-checked="false" aria-label="System power">
+      <span class="knob"><i></i><i></i><i></i></span>
+    </button>
+    <div id="notice" class="notice" role="status" hidden></div>
+  </div>
+  <div class="spacer"></div>
+
+  <div class="panel">
+    <div class="knobs" aria-hidden="true">
+      <div class="uknob"><div class="uknob-dial"><span style="transform:rotate(-30deg)"></span></div><div class="uknob-label">FREQ</div></div>
+      <div class="sysbtn"><span>SYS</span></div>
+      <div class="uknob"><div class="uknob-dial"><span style="transform:rotate(30deg)"></span></div><div class="uknob-label">GAIN</div></div>
+    </div>
+    <button id="settingsBtn" class="settings-btn" disabled>SETTINGS</button>
+  </div>
+</main>
+
+<!-- First-open READ ME card -->
+<div id="readme" class="readme" hidden></div>
+
+<!-- Alarm overlay -->
+<div id="alarm" class="alarm" hidden>
+  <div class="alarm-flash"></div>
+  <div id="alarmWords" class="alarm-words"></div>
+  <div class="alarm-caption">For entertainment only — not a real detection.</div>
+</div>
+
+<!-- Settings sheet -->
+<section id="settings" class="settings" hidden aria-label="Settings">
+  <div class="page" id="page-main">
+    <header class="nav"><span></span><h2>Settings</h2><button class="nav-btn" data-close aria-label="Close">&#x2715;</button></header>
+    <div class="form">
+      <div class="sec-head">Name your Detector! <span class="hand">👈</span></div>
+      <div class="group"><input id="nameInput" class="field" type="text" placeholder="Radar Display Name" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
+      <div class="sec-foot">Controls the text displayed directly above the radar on the main screen.</div>
+
+      <div class="sec-head">it will say the following out loud!: <span class="hand">👈</span></div>
+      <div class="group"><input id="phraseInput" class="field" type="text" placeholder="Tilt Alarm Phrase" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
+      <div class="sec-foot">The phrase that flashes and is spoken aloud when the tilt alarm is triggered.</div>
+
+      <div class="group gap"><button class="row center bold blue" data-close>Done</button></div>
+
+      <div class="group gap"><button id="saveConfigBtn" class="row center blue">Save Current Configuration</button></div>
+      <div class="sec-foot">This novelty detector activates when the on switch is selected and you hold the phone in the portrait position and tilt it forward a bit.</div>
+
+      <div id="savedSection" hidden>
+        <div class="sec-head">Saved Configurations</div>
+        <div id="savedList" class="group"></div>
+      </div>
+
+      <div class="group gap">
+        <button class="row link" data-go="page-themes"><span class="ico">&#x2316;</span><span class="grow">Radar Themes</span><span id="themeValue" class="val"></span><span class="chev">&#x203A;</span></button>
+        <button class="row link" data-go="page-sounds"><span class="ico">&#x1F50A;&#xFE0E;</span><span class="grow">Sound Pack</span><span id="soundValue" class="val"></span><span class="chev">&#x203A;</span></button>
+      </div>
+
+      <div class="group gap"><button id="instructionsBtn" class="row center bold blue">App Instructions</button></div>
+      <div class="sec-foot">Re-read the alarm setup instructions.</div>
+
+      <div class="sec-head">Legal</div>
+      <div class="group"><button class="row link" data-go="page-disclaimer"><span class="grow">Disclaimer</span><span class="chev">&#x203A;</span></button></div>
+      <div class="bottom-pad"></div>
+    </div>
+  </div>
+
+  <div class="page" id="page-themes" hidden>
+    <header class="nav"><button class="nav-btn" data-back aria-label="Back">&#x2039;</button><h2>Radar Themes</h2><span></span></header>
+    <div class="form"><div id="themeList" class="group gap"></div><div class="bottom-pad"></div></div>
+  </div>
+
+  <div class="page" id="page-sounds" hidden>
+    <header class="nav"><button class="nav-btn" data-back aria-label="Back">&#x2039;</button><h2>Sound Pack</h2><span></span></header>
+    <div class="form"><div id="soundList" class="group gap"></div><div class="bottom-pad"></div></div>
+  </div>
+
+  <div class="page" id="page-disclaimer" hidden>
+    <header class="nav"><button class="nav-btn" data-back aria-label="Back">&#x2039;</button><h2>Disclaimer</h2><span></span></header>
+    <div class="form disclaimer">
+      <p class="d1">Anything Detector! — Joke Radar is a novelty entertainment app, intended for harmless fun only.</p>
+      <p>It does NOT actually detect anything in the real world. The alarm is triggered purely by tilting the device. The radar sweep, the FREQ/SYS/GAIN knobs, the on-screen radar name, and the alarm phrase are all decorative.</p>
+      <p>Please use the app only for entertainment. It is not a real measurement, security, scientific, or detection tool of any kind.</p>
+    </div>
+  </div>
+
+  <div id="instructions" class="instructions" hidden></div>
+</section>
+
+<!-- Shown whenever the window is wider than tall -->
+<div id="upright" class="upright" hidden>
+  <div class="upright-msg">
+    <svg width="34" height="54" viewBox="0 0 34 54" aria-hidden="true"><rect x="2" y="2" width="30" height="50" rx="6" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="12" y="5.5" width="10" height="3" rx="1.5" fill="currentColor"/></svg>
+    <div class="u1">Hold your device upright</div>
+    <div class="u2">Anything Detector works only in portrait (upright) mode.</div>
+    <div class="u3">Turn your device upright, or make this window taller.</div>
+    <div class="u3">On a folding phone, fold it closed and use the front screen.</div>
+  </div>
+</div>
+
+<!-- READ ME card (used on first open and by App Instructions) -->
+<template id="cardTpl">
+  <div class="card">
+    <div class="card-head">READ ME <span class="hand">👈</span></div>
+    <p class="c-yellow">Just for fun! This is a novelty entertainment app.</p>
+    <p>Tap the "settings" button and type in your own radar and alarm configuration phrase.</p>
+    <p>Then switch on the "system power" button and lay the phone flat on your hand.</p>
+    <p>When the phone is tilted more than 1° downward, it will trigger the alert!</p>
+    <div class="tilt-box">
+      <svg class="tilt" viewBox="0 0 220 140" aria-hidden="true">
+        <path d="M18 30 Q-18 64 -4 90" fill="none" stroke="#FFD60A" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M-4 106 L-11 90 L3 90 Z" fill="#FFD60A"/>
+        <g class="tilt-hand" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="20" y="45" width="144" height="30" rx="5" stroke-width="1.8"/>
+          <path stroke-width="1.4" d="M120 75 L120 96 Q125.5 106 131 96 L131 75 M133 75 L133 96 Q139 106 145 96 L145 75 M147 75 L147 96 Q153 106 159 96 L159 75 M161 75 L161 96 Q166.5 106 172 96 L172 75"/>
+          <path stroke-width="1.8" d="M144 46 L142 28 Q144 14 158 22 L168 36 L170 46"/>
+          <path stroke-width="1.8" d="M220 60 L184 66 L184 96 L220 104"/>
+        </g>
+      </svg>
+    </div>
+    <p class="c-note"><b>NOTE: </b>the FREQ, SYS, and GAIN controls below are <u>just for show.</u></p>
+    <div class="c-arrow">&#x2193;</div>
+    <button class="ok-btn" type="button">OK</button>
+  </div>
+</template>
+
+<noscript><p style="color:#fff;padding:20px">This app needs JavaScript turned on.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
