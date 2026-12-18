@@ -577,7 +577,8 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
     return pending[pack.id];
   }
   function preload(packId) { getClip(findPack(packId)).catch(function () {}); }
-  function playLoop(packId) {
+  // onStart (optional) runs once the sound is actually playing.
+  function playLoop(packId, onStart) {
     stopLoop();
     var token = ++playToken;
     getClip(findPack(packId)).then(function (c) {
@@ -586,7 +587,8 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       if (player.src !== c.url) player.src = c.url;
       try { player.currentTime = 0; } catch (e) {}
       var p; try { p = player.play(); } catch (e) {}
-      if (p && p.catch) p.catch(function () {});
+      if (p && p.then) p.then(function () { if (onStart && token === playToken) onStart(); }, function () {});
+      else if (onStart) onStart();
     }).catch(function () {});
   }
   function stopLoop() {
@@ -641,7 +643,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   }
   function startSpeech() {
     if (!synth) return;
-    speakLoop = true; speechT0 = Date.now();
+    speakLoop = true; speechT0 = voiceStartedAt = Date.now();
     clearTimeout(speakTimer);
     if (synth.speaking || synth.pending) {
       synth.cancel();
@@ -711,18 +713,26 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
   function triggerAlarm() {
     state.alarm = true;
     showAlarmOverlay();
-    // Sound + voice first, then vibration (same priority as the app).
+    // The alarm sound starts first and the voice joins after one beep
+    // (Jack, 18 Dec 2026: "I want the submarine sound to sound off before
+    // the voice comes up"). If the sound can't start, the voice still
+    // starts after 2.5 s. Vibration starts with the sound.
     setTimeout(function () {
       if (!state.alarm) return;
-      playLoop(state.pack);
-      startSpeech();
+      var voiceLater = function (ms) {
+        clearTimeout(voiceTimer);
+        voiceTimer = setTimeout(function () { if (state.alarm && !speakLoop) startSpeech(); }, ms);
+      };
+      playLoop(state.pack, function () { soundStartedAt = Date.now(); voiceLater(VOICE_AFTER_SOUND); });
+      voiceLater(2500);
       startBuzz();
       clearInterval(engineTimer); engineTimer = setInterval(keepEngine, 1000);
     }, 0);
   }
+  var voiceTimer = 0, soundStartedAt = 0, voiceStartedAt = 0, VOICE_AFTER_SOUND = 800; // one 0.4 s beep + its 0.4 s pause
   function stopAlarm() {
     state.alarm = false;
-    clearInterval(engineTimer);
+    clearInterval(engineTimer); clearTimeout(voiceTimer);
     $('alarm').hidden = true;
     stopLoop(); stopSpeech(); stopBuzz();
     updateReadme();
@@ -1139,7 +1149,7 @@ setTimeout(function(){var s=document.getElementById("splash");if(s&&s.parentNode
       last.l = Math.max(last.l, raw); last.v = last.v || (synth && synth.speaking); last.g = pt;
     }
     d.textContent = 'player:' + (player.paused ? 'paused' : 'playing') + ' at:' + pt.toFixed(1) + ' vol:' + player.volume.toFixed(2) +
-      ' level:' + Math.round(lvl * 100) + '%\nalarm:' + state.alarm + ' loop:' + (playingId !== null) + ' voice:' + (synth ? synth.speaking : '-') +
+      ' level:' + Math.round(lvl * 100) + '%\nalarm:' + state.alarm + ' loop:' + (playingId !== null) + ' voice:' + (synth ? synth.speaking : '-') + (soundStartedAt && voiceStartedAt ? ' beep>voice:' + (voiceStartedAt - soundStartedAt) + 'ms' : '') +
       tl.rows.map(function (r, i) { return (i % 4 ? '  ' : '\n') + r.s + 's ' + Math.round(r.l * 100) + '%' + (r.v ? 'v' : '-') + r.g.toFixed(1); }).join('');
   }, 250);
   function autoTilt() {
